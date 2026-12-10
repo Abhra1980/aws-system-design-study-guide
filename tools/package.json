@@ -1,0 +1,25 @@
+{
+  "name": "aws-system-design-study-guide-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Build scripts for the AWS System Design study guide: diagram validation, PDF and slide-deck generation.",
+  "type": "module",
+  "scripts": {
+    "validate": "node validate-mermaid.mjs ../README.md ../study-guide/*.md ../docs/*.md ../docs/diagrams/*.md ../mvp/linklite/README.md",
+    "pdf": "node build-pdf.mjs",
+    "deck": "node build-deck.mjs",
+    "all": "npm run validate && npm run pdf && npm run deck"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "marked": "^18.4.1",
+    "mermaid": "^11.17.2",
+    "pdf-lib": "^1.17.1",
+    "pptxgenjs": "^4.0.1",
+    "puppeteer-core": "^26.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-icons": "^5.7.0",
+    "sharp": "^0.35.6"
+  }
+}

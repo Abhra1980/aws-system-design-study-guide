@@ -1,0 +1,15 @@
+# Dependencies and build scratch
+node_modules/
+tools/.build/
+
+# LinkLite MVP local data
+mvp/linklite/data/
+
+# OS / editor
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Source material is not part of this repository
+*.docx

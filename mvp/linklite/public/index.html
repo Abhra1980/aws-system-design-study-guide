@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LinkLite · Short links, fast redirects</title>
+  <meta name="description" content="LinkLite MVP - a read-optimised URL shortener designed for AWS." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%237C3AED'/%3E%3Cpath d='M22 40l20-16M26 22h-4a10 10 0 000 20h4M38 42h4a10 10 0 000-20h-4' stroke='white' stroke-width='5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --ink: #1E1B4B; --violet: #7C3AED; --violet-soft: #EDE9FE; --teal: #0D9488; --teal-soft: #CCFBF1;
+      --amber: #F59E0B; --amber-soft: #FEF3C7; --coral: #F43F5E; --coral-soft: #FFE4E6; --mist: #F5F3FF;
+      --text: #1F2937; --muted: #6B7280; --line: #E5E7EB; --radius: 16px;
+      --shadow: 0 10px 30px rgba(30, 27, 75, .10), 0 2px 6px rgba(30, 27, 75, .06);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; color: var(--text); background: var(--mist); }
+    a { color: var(--violet); }
+    header.hero {
+      background: radial-gradient(1200px 400px at 85% -10%, rgba(245, 158, 11, .35), transparent 60%),
+                  radial-gradient(900px 380px at 0% 120%, rgba(13, 148, 136, .45), transparent 60%),
+                  linear-gradient(135deg, var(--ink) 0%, #312E81 45%, var(--violet) 100%);
+      color: #fff; padding: 40px 24px 96px;
+    }
+    .wrap { max-width: 1040px; margin: 0 auto; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,.14); display: grid; place-items: center; }
+    .brand h1 { margin: 0; font-size: 28px; letter-spacing: .3px; }
+    .tagline { margin: 18px 0 0; font-size: 34px; font-weight: 700; line-height: 1.15; max-width: 720px; }
+    .tagline span { color: #FCD34D; }
+    .sub { margin: 10px 0 0; opacity: .85; max-width: 640px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+    .pill { font-size: 12px; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); }
+    main { margin-top: -64px; padding: 0 24px 48px; }
+    .card { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow); padding: 24px; margin-bottom: 24px; }
+    .card h2 { margin: 0 0 4px; font-size: 20px; color: var(--ink); display: flex; align-items: center; gap: 10px; }
+    .card p.hint { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+    .dot { width: 28px; height: 28px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-size: 14px; }
+    .dot.violet { background: var(--violet); } .dot.teal { background: var(--teal); } .dot.amber { background: var(--amber); }
+    form .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+    @media (max-width: 760px) { form .grid { grid-template-columns: 1fr; } .tagline { font-size: 26px; } }
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+    input[type=url], input[type=text], input[type=datetime-local] {
+      width: 100%; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 15px; background: #FCFCFF;
+    }
+    input:focus { outline: none; border-color: var(--violet); box-shadow: 0 0 0 4px var(--violet-soft); }
+    .full { grid-column: 1 / -1; }
+    .radios { display: flex; gap: 10px; flex-wrap: wrap; }
+    .radio { flex: 1; min-width: 220px; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; display: flex; gap: 10px; align-items: flex-start; }
+    .radio input { margin-top: 3px; accent-color: var(--violet); }
+    .radio strong { display: block; color: var(--ink); font-size: 14px; }
+    .radio small { color: var(--muted); }
+    .radio:has(input:checked) { border-color: var(--violet); background: var(--violet-soft); }
+    .actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+    button { font: inherit; cursor: pointer; border: 0; border-radius: 12px; padding: 11px 18px; font-weight: 600; }
+    .btn-primary { background: linear-gradient(135deg, var(--violet), #6D28D9); color: #fff; box-shadow: 0 6px 16px rgba(124, 58, 237, .35); }
+    .btn-primary:disabled { opacity: .6; cursor: wait; }
+    .btn-ghost { background: var(--violet-soft); color: var(--violet); padding: 7px 12px; font-size: 13px; }
+    .btn-danger { background: var(--coral-soft); color: #BE123C; padding: 7px 12px; font-size: 13px; }
+    .btn-danger.confirm { background: var(--coral); color: #fff; }
+    .result { display: none; border-radius: var(--radius); padding: 20px; background: linear-gradient(135deg, var(--teal-soft), #E0F2FE); border: 1.5px solid #5EEAD4; margin-top: 18px; }
+    .result.show { display: block; }
+    .result .short { font-size: 26px; font-weight: 700; color: var(--teal); word-break: break-all; text-decoration: none; }
+    .result .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+    .result .meta { color: #115E59; font-size: 13px; margin-top: 8px; word-break: break-all; }
+    .btn-copy { background: var(--teal); color: #fff; }
+    .table-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 10px 8px; border-bottom: 2px solid var(--line); }
+    td { padding: 12px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    td.dest { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    td.code a { font-weight: 700; color: var(--violet); text-decoration: none; font-family: ui-monospace, Menlo, monospace; }
+    .clicks { font-weight: 700; color: var(--ink); }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge.active { background: #DCFCE7; color: #166534; } .badge.disabled { background: #F3F4F6; color: #4B5563; }
+    .badge.expired { background: var(--amber-soft); color: #92400E; } .badge.t302 { background: var(--violet-soft); color: var(--violet); }
+    .badge.t301 { background: var(--teal-soft); color: #115E59; }
+    .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+    .empty { text-align: center; color: var(--muted); padding: 28px 8px; }
+    #stats { display: none; } #stats.show { display: block; }
+    .stats-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 18px; margin-top: 10px; }
+    @media (max-width: 760px) { .stats-grid { grid-template-columns: 1fr; } }
+    .total { font-size: 44px; font-weight: 800; color: var(--violet); line-height: 1; }
+    .bars { display: flex; align-items: flex-end; gap: 6px; height: 160px; padding: 8px 4px 0; border-bottom: 2px solid var(--line); }
+    .bar { flex: 1; background: linear-gradient(180deg, var(--violet), #A78BFA); border-radius: 6px 6px 2px 2px; min-height: 3px; position: relative; }
+    .bar:hover::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -4px); background: var(--ink); color: #fff; font-size: 11px; padding: 3px 6px; border-radius: 6px; white-space: nowrap; }
+    .bar-labels { display: flex; gap: 6px; font-size: 10px; color: var(--muted); padding: 4px; }
+    .bar-labels span { flex: 1; text-align: center; overflow: hidden; }
+    .toplist { list-style: none; padding: 0; margin: 6px 0 0; }
+    .toplist li { display: flex; justify-content: space-between; padding: 6px 10px; border-radius: 8px; margin-bottom: 4px; background: var(--mist); font-size: 14px; }
+    .toplist li:nth-child(1) { background: var(--amber-soft); }
+    h3 { margin: 0; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .toast { position: fixed; right: 20px; bottom: 20px; background: var(--ink); color: #fff; padding: 12px 16px; border-radius: 12px; box-shadow: var(--shadow); opacity: 0; transform: translateY(10px); transition: all .2s; max-width: 380px; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { background: #BE123C; }
+    footer { text-align: center; color: var(--muted); font-size: 13px; padding: 8px 24px 32px; }
+    .who { font-size: 12px; color: var(--muted); }
+    code { font-family: ui-monospace, Menlo, monospace; background: var(--mist); padding: 1px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 64 64"><path d="M22 40l20-16M26 22h-4a10 10 0 000 20h4M38 42h4a10 10 0 000-20h-4" stroke="white" stroke-width="6" fill="none" stroke-linecap="round"/></svg>
+        </div>
+        <h1>LinkLite</h1>
+      </div>
+      <p class="tagline">Long links in. <span>Short links out.</span> Redirects in milliseconds.</p>
+      <p class="sub">A minimal, production-shaped URL shortener: counter-range IDs, Base62 codes, cache-aside reads, async click analytics and rate limiting.</p>
+      <div class="pills">
+        <span class="pill" id="pill-storage">Storage: …</span>
+        <span class="pill">302 by default · 301 optional</span>
+        <span class="pill">7-character Base62 codes</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card" aria-labelledby="shorten-title">
+      <h2 id="shorten-title"><span class="dot violet" aria-hidden="true">1</span> Shorten a link</h2>
+      <p class="hint">Paste any public http(s) address. Internal addresses and links back to LinkLite are rejected.</p>
+      <form id="shorten-form" novalidate>
+        <div class="grid">
+          <div class="full">
+            <label for="long_url">Long URL</label>
+            <input id="long_url" name="long_url" type="url" placeholder="https://www.example.com/a/very/long/page?with=parameters" required autocomplete="off" />
+          </div>
+          <div>
+            <label for="custom_alias">Custom alias <span class="who">(optional, 4–30 chars)</span></label>
+            <input id="custom_alias" name="custom_alias" type="text" placeholder="spring-sale" pattern="[A-Za-z0-9_\-]{4,30}" autocomplete="off" />
+          </div>
+          <div>
+            <label for="expires_at">Expires <span class="who">(optional)</span></label>
+            <input id="expires_at" name="expires_at" type="datetime-local" />
+          </div>
+          <div class="full">
+            <label>Redirect type</label>
+            <div class="radios">
+              <label class="radio"><input type="radio" name="redirect_type" value="302" checked />
+                <span><strong>302 · Temporary</strong><small>Every click reaches LinkLite, so every click is counted.</small></span></label>
+              <label class="radio"><input type="radio" name="redirect_type" value="301" />
+                <span><strong>301 · Permanent</strong><small>Browsers may cache it: faster, but repeat clicks aren't counted.</small></span></label>
+            </div>
+          </div>
+        </div>
+        <div class="actions"><button class="btn-primary" id="submit" type="submit">Shorten it</button></div>
+      </form>
+
+      <div class="result" id="result" role="status" aria-live="polite">
+        <div class="row">
+          <a class="short" id="result-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+          <button class="btn-copy" id="copy" type="button">Copy</button>
+        </div>
+        <div class="meta" id="result-meta"></div>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="links-title">
+      <div class="table-head">
+        <h2 id="links-title"><span class="dot teal" aria-hidden="true">2</span> My links</h2>
+        <div><span class="who" id="who"></span> <button class="btn-ghost" id="refresh" type="button">Refresh</button></div>
+      </div>
+      <table>
+        <thead><tr><th>Short code</th><th>Destination</th><th>Created</th><th>Clicks (30d)</th><th>Type</th><th>Status</th><th></th></tr></thead>
+        <tbody id="links-body"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
+      </table>
+    </section>
+
+    <section class="card" id="stats" aria-labelledby="stats-title">
+      <h2 id="stats-title"><span class="dot amber" aria-hidden="true">3</span> <span id="stats-heading">Stats</span></h2>
+      <p class="hint">Clicks are aggregated asynchronously (like an SQS consumer would), so numbers can lag by a second or two.</p>
+      <div class="stats-grid">
+        <div>
+          <h3>Last 14 days</h3>
+          <div class="bars" id="bars"></div>
+          <div class="bar-labels" id="bar-labels"></div>
+        </div>
+        <div>
+          <h3>Total (30 days)</h3>
+          <div class="total" id="total">0</div>
+          <h3 style="margin-top:18px">Top countries</h3>
+          <ul class="toplist" id="countries"></ul>
+        </div>
+        <div>
+          <h3>Top referrers</h3>
+          <ul class="toplist" id="referrers"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>LinkLite MVP · part of the AWS System Design study guide</footer>
+  <div class="toast" id="toast" role="alert"></div>
+
+  <script>
+    (() => {
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+
+      // Local stand-in for a signed-in user (Cognito JWT in the full design).
+      let userId = localStorage.getItem('linklite_user');
+      if (!userId || !/^[A-Za-z0-9_-]{1,64}$/.test(userId)) {
+        const bytes = new Uint8Array(6);
+        crypto.getRandomValues(bytes);
+        userId = 'u_' + [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('linklite_user', userId);
+      }
+      $('who').textContent = 'Signed in as ' + userId;
+
+      let toastTimer;
+      function toast(message, isError = false) {
+        const t = $('toast');
+        t.textContent = message;
+        t.className = 'toast show' + (isError ? ' error' : '');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => (t.className = 'toast'), 3200);
+      }
+
+      async function api(method, path, body) {
+        const res = await fetch(path, {
+          method,
+          headers: { 'X-User-Id': userId, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        const data = res.status === 204 ? null : await res.json().catch(() => null);
+        if (!res.ok) throw new Error((data && data.error && data.error.message) || 'Request failed (' + res.status + ')');
+        return data;
+      }
+
+      function el(tag, props = {}, children = []) {
+        const node = document.createElement(tag);
+        for (const [k, v] of Object.entries(props)) {
+          if (k === 'text') node.textContent = v;
+          else if (k === 'class') node.className = v;
+          else node.setAttribute(k, v);
+        }
+        for (const c of [].concat(children)) if (c) node.append(c);
+        return node;
+      }
+
+      function relTime(iso) {
+        const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
+        if (s < 60) return 'just now';
+        if (s < 3600) return Math.floor(s / 60) + ' min ago';
+        if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+        return new Date(iso).toLocaleDateString();
+      }
+
+      // ---- 1. shorten ----
+      $('shorten-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const form = new FormData(e.target);
+        const payload = { long_url: String(form.get('long_url') || '').trim(), redirect_type: Number(form.get('redirect_type')) };
+        const alias = String(form.get('custom_alias') || '').trim();
+        if (alias) payload.custom_alias = alias;
+        const exp = String(form.get('expires_at') || '');
+        if (exp) payload.expires_at = new Date(exp).toISOString();
+        $('submit').disabled = true;
+        try {
+          const link = await api('POST', '/v1/links', payload);
+          $('result-link').textContent = link.short_url;
+          $('result-link').href = link.short_url;
+          $('result-meta').textContent =
+            link.redirect_type + ' redirect → ' + link.long_url + (link.expires_at ? ' · expires ' + new Date(link.expires_at).toLocaleString() : '');
+          $('result').classList.add('show');
+          e.target.reset();
+          toast('Short link created: /' + link.short_code);
+          loadLinks();
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          $('submit').disabled = false;
+        }
+      });
+
+      $('copy').addEventListener('click', async () => {
+        const text = $('result-link').textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          const ta = el('textarea', { text });
+          document.body.append(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        $('copy').textContent = 'Copied!';
+        setTimeout(() => ($('copy').textContent = 'Copy'), 1500);
+      });
+
+      // ---- 2. my links ----
+      async function loadLinks() {
+        const body = $('links-body');
+        try {
+          const data = await api('GET', '/v1/links?limit=50&include_stats=true');
+          body.replaceChildren();
+          if (!data.items.length) {
+            body.append(el('tr', {}, el('td', { colspan: '7', class: 'empty', text: 'No links yet - shorten your first one above.' })));
+            return;
+          }
+          for (const link of data.items) body.append(row(link));
+        } catch (err) {
+          body.replaceChildren(el('tr', {}, el('td', { colspan: '7', class: 'empty', text: err.message })));
+        }
+      }
+
+      function row(link) {
+        const disable = el('button', { class: 'btn-danger', type: 'button', text: 'Disable' });
+        let armed = false;
+        disable.addEventListener('click', async () => {
+          if (!armed) {
+            armed = true;
+            disable.textContent = 'Confirm?';
+            disable.classList.add('confirm');
+            setTimeout(() => { armed = false; disable.textContent = 'Disable'; disable.classList.remove('confirm'); }, 3000);
+            return;
+          }
+          try {
+            await api('DELETE', '/v1/links/' + encodeURIComponent(link.short_code));
+            toast('/' + link.short_code + ' disabled - it now returns 410 Gone');
+            loadLinks();
+          } catch (err) { toast(err.message, true); }
+        });
+        const stats = el('button', { class: 'btn-ghost', type: 'button', text: 'Stats' });
+        stats.addEventListener('click', () => showStats(link.short_code));
+        return el('tr', {}, [
+          el('td', { class: 'code' }, el('a', { href: link.short_url, target: '_blank', rel: 'noopener noreferrer', text: '/' + link.short_code })),
+          el('td', { class: 'dest', title: link.long_url, text: link.long_url }),
+          el('td', { text: relTime(link.created_at) }),
+          el('td', { class: 'clicks', text: String(link.clicks_30d ?? 0) }),
+          el('td', {}, el('span', { class: 'badge t' + link.redirect_type, text: String(link.redirect_type) })),
+          el('td', {}, el('span', { class: 'badge ' + link.status, text: link.status })),
+          el('td', {}, el('div', { class: 'row-actions' }, link.status === 'disabled' ? [stats] : [stats, disable])),
+        ]);
+      }
+
+      // ---- 3. stats ----
+      async function showStats(code) {
+        try {
+          const s = await api('GET', '/v1/links/' + encodeURIComponent(code) + '/stats');
+          $('stats-heading').textContent = 'Stats for /' + code;
+          $('total').textContent = String(s.total_clicks);
+          const last = s.days.slice(-14);
+          const max = Math.max(1, ...last.map((d) => d.clicks));
+          $('bars').replaceChildren(...last.map((d) =>
+            el('div', { class: 'bar', style: 'height:' + Math.max(2, (d.clicks / max) * 100) + '%', 'data-tip': d.date + ': ' + d.clicks })));
+          $('bar-labels').replaceChildren(...last.map((d) => el('span', { text: d.date.slice(8) })));
+          const list = (items) => items.length
+            ? items.map((i) => el('li', {}, [el('span', { text: i.key }), el('strong', { text: String(i.clicks) })]))
+            : [el('li', {}, el('span', { text: 'No data yet' }))];
+          $('countries').replaceChildren(...list(s.top_countries));
+          $('referrers').replaceChildren(...list(s.top_referrers));
+          $('stats').classList.add('show');
+          $('stats').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (err) { toast(err.message, true); }
+      }
+
+      $('refresh').addEventListener('click', loadLinks);
+      fetch('/healthz').then((r) => r.json()).then((h) => { $('pill-storage').textContent = 'Storage: ' + h.storage; }).catch(() => {});
+      loadLinks();
+    })();
+  </script>
+</body>
+</html>

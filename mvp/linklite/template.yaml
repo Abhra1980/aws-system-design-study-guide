@@ -1,0 +1,244 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  LinkLite MVP - URL shortener. API Gateway HTTP API + Lambda (Node.js 20) +
+  DynamoDB (links, id_ranges, link_daily_stats) + SQS click events with a DLQ.
+
+Parameters:
+  Stage:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, staging, prod]
+    Description: Environment name, used in resource names (linklite-<stage>-<component>).
+  BaseUrl:
+    Type: String
+    Default: ''
+    Description: Public base URL for short links, e.g. https://lnk.example. Leave empty to use the API endpoint.
+  RateLimitPerMin:
+    Type: Number
+    Default: 60
+    MinValue: 1
+    Description: Per-client requests per minute for /v1 API calls (in-function token bucket).
+
+Globals:
+  Function:
+    Runtime: nodejs20.x
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 10
+    Tracing: Active
+    Environment:
+      Variables:
+        STORAGE: dynamodb
+        LINKS_TABLE: !Ref LinksTable
+        ID_RANGES_TABLE: !Ref IdRangesTable
+        STATS_TABLE: !Ref StatsTable
+        LOG_REQUESTS: 'true'
+
+Resources:
+  # ---------- API ----------
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Description: LinkLite public API and redirect endpoint
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 500
+        ThrottlingRateLimit: 200
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub linklite-${Stage}-api
+      Description: Create links, list links, stats and the hot redirect path
+      CodeUri: .
+      Handler: src/lambda.handler
+      Environment:
+        Variables:
+          BASE_URL: !Ref BaseUrl
+          RATE_LIMIT_PER_MIN: !Ref RateLimitPerMin
+          CLICK_QUEUE_URL: !Ref ClickEventsQueue
+      Events:
+        Root:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /
+            Method: GET
+        Proxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+      Policies:
+        - Statement:
+            - Sid: LinksReadWrite
+              Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+              Resource:
+                - !GetAtt LinksTable.Arn
+                - !Sub '${LinksTable.Arn}/index/owner_id-created_at-index'
+            - Sid: ReserveIdBlocks
+              Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt IdRangesTable.Arn
+            - Sid: ReadStats
+              Effect: Allow
+              Action: [dynamodb:Query]
+              Resource: !GetAtt StatsTable.Arn
+            - Sid: PublishClicks
+              Effect: Allow
+              Action: [sqs:SendMessage]
+              Resource: !GetAtt ClickEventsQueue.Arn
+
+  ClickAggregatorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub linklite-${Stage}-click-aggregator
+      Description: Consumes link.clicked events from SQS and updates daily counters
+      CodeUri: .
+      Handler: src/lambda.clickAggregatorHandler
+      Events:
+        Clicks:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt ClickEventsQueue.Arn
+            BatchSize: 100
+            MaximumBatchingWindowInSeconds: 5
+            FunctionResponseTypes: [ReportBatchItemFailures]
+      Policies:
+        - Statement:
+            - Sid: WriteStats
+              Effect: Allow
+              Action: [dynamodb:UpdateItem]
+              Resource: !GetAtt StatsTable.Arn
+
+  # ---------- Data ----------
+  LinksTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub linklite-${Stage}-links
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: short_code
+          AttributeType: S
+        - AttributeName: owner_id
+          AttributeType: S
+        - AttributeName: created_at
+          AttributeType: S
+      KeySchema:
+        - AttributeName: short_code
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: owner_id-created_at-index
+          KeySchema:
+            - AttributeName: owner_id
+              KeyType: HASH
+            - AttributeName: created_at
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  IdRangesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub linklite-${Stage}-id-ranges
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: counter_name
+          AttributeType: S
+      KeySchema:
+        - AttributeName: counter_name
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  StatsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub linklite-${Stage}-link-daily-stats
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: short_code
+          AttributeType: S
+        - AttributeName: date
+          AttributeType: S
+      KeySchema:
+        - AttributeName: short_code
+          KeyType: HASH
+        - AttributeName: date
+          KeyType: RANGE
+      SSESpecification:
+        SSEEnabled: true
+
+  # ---------- Messaging ----------
+  ClickEventsDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub linklite-${Stage}-click-events-dlq
+      MessageRetentionPeriod: 1209600 # 14 days
+      SqsManagedSseEnabled: true
+
+  ClickEventsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub linklite-${Stage}-click-events
+      VisibilityTimeout: 60 # 6x the function timeout
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ClickEventsDLQ.Arn
+        maxReceiveCount: 5
+
+  ClickEventsDLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub linklite-${Stage}-click-events-dlq-not-empty
+      AlarmDescription: Click events are failing repeatedly and landing in the DLQ
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt ClickEventsDLQ.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  ApiErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub linklite-${Stage}-api-errors
+      AlarmDescription: The API Lambda is throwing errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ApiFunction
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  ApiUrl:
+    Description: Base URL of the API (short links resolve at <ApiUrl>/<code>)
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}
+  LinksTableName:
+    Value: !Ref LinksTable
+  ClickEventsQueueUrl:
+    Value: !Ref ClickEventsQueue
+  ClickEventsDLQUrl:
+    Value: !Ref ClickEventsDLQ
