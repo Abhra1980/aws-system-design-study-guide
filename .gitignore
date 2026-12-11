@@ -13,3 +13,6 @@ mvp/linklite/data/
 
 # Source material is not part of this repository
 *.docx
+
+# Office lock files
+~$*

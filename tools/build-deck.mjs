@@ -941,7 +941,6 @@ await sectionSlide(5, 'Practice', 'Turn knowledge into a habit', GREEN,
     txt(s, [{ text: q, options: { bold: true, color: 'FFFFFF', fontSize: 18, breakLine: true } }, { text: d, options: { color: 'C4B5FD', fontSize: 14 } }], x + 0.95, y, 5.0, 0.9, { valign: 'middle' });
   });
   s.addShape(S.ROUNDED_RECTANGLE, { x: 6.8, y: 5.1, w: 5.93, h: 1.65, rectRadius: 0.15, fill: { color: VIOLET }, line: { type: 'none' } });
-  txt(s, 'Thank you', 7.1, 5.22, 5.4, 0.65, { fontSize: 30, bold: true, color: 'FFFFFF', fontFace: 'Arial' });
   txt(s, 'AWS System Design · December 2026', 7.1, 5.92, 5.4, 0.4, { fontSize: 16, color: 'EDE9FE' });
   txt(s, 'Do not memorise diagrams — understand the problem each box solves.', 7.1, 6.3, 5.5, 0.4, { fontSize: 13, italic: true, color: 'FCD34D' });
   s.addNotes('Close with the habit, not a fact. Whenever you see any architecture — in an interview, at work, or in this deck — ask these seven questions. That is what system-design thinking really is. Thank you.');
